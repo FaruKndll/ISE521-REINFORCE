@@ -1,0 +1,66 @@
+{
+  "synthetic": {
+    "updates": [
+      {
+        "method": "Standart",
+        "action": 0,
+        "reward": 3.0,
+        "baseline": 0.0,
+        "before": 0.5,
+        "after": 0.6456563062257954,
+        "delta_log": 0.25565923007405955
+      },
+      {
+        "method": "Standart",
+        "action": 1,
+        "reward": 1.0,
+        "baseline": 0.0,
+        "before": 0.5,
+        "after": 0.549833997312478,
+        "delta_log": 0.09500831117835351
+      },
+      {
+        "method": "Baseline",
+        "action": 0,
+        "reward": 3.0,
+        "baseline": 2.0,
+        "before": 0.5,
+        "after": 0.549833997312478,
+        "delta_log": 0.09500831117835351
+      },
+      {
+        "method": "Baseline",
+        "action": 1,
+        "reward": 1.0,
+        "baseline": 2.0,
+        "before": 0.5,
+        "after": 0.4501660026875221,
+        "delta_log": -0.10499168882164656
+      }
+    ],
+    "variance": {
+      "Standart": 1.9999820000000368,
+      "Baseline": 0.0
+    }
+  },
+  "cartpole": {
+    "Standart": {
+      "last_80_training_mean": 462.90416666666664,
+      "eval_mean": 462.05,
+      "eval_seed_means": [
+        446.5,
+        465.8,
+        473.85
+      ]
+    },
+    "Baseline": {
+      "last_80_training_mean": 489.55,
+      "eval_mean": 495.96666666666664,
+      "eval_seed_means": [
+        500.0,
+        494.15,
+        493.75
+      ]
+    }
+  }
+}

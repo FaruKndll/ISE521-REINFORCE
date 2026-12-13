@@ -1,0 +1,286 @@
+\documentclass[conference,a4paper]{IEEEtran}
+\usepackage{fontspec}
+\setmainfont{Liberation Serif}
+\usepackage{amsmath,graphicx,booktabs}
+\usepackage{unicode-math}
+\setmathfont{Latin Modern Math}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{sekiller/}}
+\renewcommand{\abstractname}{Özet}
+\renewcommand{\IEEEkeywordsname}{Anahtar Kelimeler}
+\renewcommand{\refname}{Kaynakça}
+\renewcommand{\figurename}{Şekil}
+\renewcommand{\tablename}{Tablo}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\R}{\mathbb{R}}
+\title{Politika Gradyanları ve REINFORCE Algoritması: Taban Çizgisinin Öğrenme Dinamiklerine Etkisi}
+\author{\IEEEauthorblockN{Muhammed Fatih Kandilli}
+\IEEEauthorblockA{Bilişim Sistemleri Mühendisliği Anabilim Dalı, Lisansüstü Programı\\
+Sakarya Üniversitesi, Sakarya, Türkiye\\
+ISE 521 -- Yapay Zekâda Öğrenme Yöntemleri}}
+\begin{document}
+\maketitle
+\begin{abstract}
+Pekiştirmeli öğrenmede ajan, çevreyle etkileşim sonucunda elde ettiği ödüllerden yararlanarak karar politikasını geliştirir. Politika gradyanı yöntemleri, eylem değerleri üzerinden dolaylı seçim yapmak yerine parametrik bir politikanın beklenen getiriyi artıracak yönde güncellenmesini sağlar. Bu çalışmada Monte Carlo temelli REINFORCE algoritmasının yüksek gradyan varyansı problemi ve eylemden bağımsız taban çizgisinin bu problem üzerindeki etkisi incelenmiştir. Öncelikle log-türev hilesi, politika gradyan teoremi ve taban çizgisinin beklenen gradyanı değiştirmeme özelliği analitik olarak türetilmiştir. Kontrollü iki eylemli sentetik deneyde olasılık güncellemeleri ölçülmüş, 10.000 örnekle gradyan varyansı karşılaştırılmış ve iki boyutlu bir karar sınırının ödüllerden öğrenilmesi görselleştirilmiştir. Ardından CartPole-v1 ortamında, her yöntem için üç rastgelelik tohumu ve tohum başına 640 eğitim bölümüyle standart ve taban çizgili REINFORCE karşılaştırılmıştır. Sentetik deneyde düşük getirili eylemin log-olasılık değişimi, taban çizgisi sayesinde pozitif 0,095 değerinden negatif 0,105 değerine dönüşmüş; özel simetrik durumda toplam gradyan varyansı yaklaşık 2'den sıfıra inmiştir. Kayıtlı ilk CartPole deneyinde ortalama test ödülleri sırasıyla 462,05 ve 491,87, öğrencinin bilgisayarındaki iki çalıştırmada ise aynı 462,05 ve 495,97 değerleri elde edilmiştir. Bulgular, taban çizgisinin öğrenme sinyalini göreli başarıya dönüştürdüğünü ve incelenen koşullarda performansı artırabildiğini; bununla birlikte varyansın sıfırlanmasının genel bir garanti olmadığını göstermektedir.
+\end{abstract}
+\begin{IEEEkeywords}
+Pekiştirmeli öğrenme, politika gradyanı, REINFORCE, Monte Carlo, taban çizgisi, CartPole.
+\end{IEEEkeywords}
+\section{Giriş}
+Pekiştirmeli öğrenmede amaç, etkileşim yoluyla zaman içinde elde edilen toplam ödülü artırmaktır. Ajan çevrenin durumunu gözlemler, bir eylem seçer, ödül ve yeni durum elde eder. Denetimli öğrenmenin aksine, her durum için doğru eylem etiketi bulunmaz; kararların yararlılığı çevreden gelen ödüllerle değerlendirilir \cite{suttonbook}. Örneğin hareketli bir arabada dik konumda tutulması gereken çubuk için ajan, uygun zamanlarda sağa veya sola kuvvet uygulamayı öğrenir.
+
+Değer tabanlı yöntemler $Q(s,a)$ fonksiyonunu öğrenip bu değerlere göre eylem seçer. Sonlu ve küçük eylem uzaylarında maksimum değerli eylemi bulmak kolaydır. Sürekli veya yüksek boyutlu eylem uzaylarında ise her karar için maksimum değer aramak daha masraflı olabilir. Açgözlü seçim deterministik olduğunda olasılıksal karar stratejilerini açıkça temsil etmeyebilir. Politika tabanlı yöntemler doğrudan $\pi_\theta(a\mid s)$ dağılımını parametrize eder. Ayrık eylemlerde kategorik dağılım, sürekli eylemlerde örneğin öğrenilen ortalama ve standart sapmaya sahip Gauss dağılımı kullanılabilir. Ancak politika gradyanı kestirimleri örnekleme gürültüsüne duyarlıdır.
+
+\noindent\textbf{Araştırma sorusu:} Eylemden bağımsız bir taban çizgisi, REINFORCE'un olasılık güncellemelerini ve performansını nasıl etkiler? Çalışma üç katkı sunmaktadır: (i) gradyan ve taban çizgisi ispatlarının açık boyutlarla türetilmesi; (ii) kontrollü sentetik deneylerde mekanizmanın gözlenmesi; (iii) aynı politika mimarisi ve eğitim bütçesi altında CartPole karşılaştırması. Ana hedef yeni bir algoritma önermek değil, temel mekanizmayı deneyle doğrulamaktır.
+
+\noindent\textbf{Kod deposu:} \input{depo_baglantisi.tex}
+
+\section{Literatür Taraması ve Kronolojik Gelişim}
+Watkins'in 1989'da geliştirdiği Q-learning, Watkins ve Dayan'ın 1992 tarihli çalışmasında ayrık değer temsilleri ve yeterli ziyaret koşulları altında yakınsama açısından incelenmiştir \cite{watkins}. Yine 1992'de Williams, stokastik birimlerin parametrelerini beklenen pekiştirme yönünde değiştiren REINFORCE algoritmalarını sistematikleştirmiştir \cite{williams}. Bu yaklaşım, çevre dinamiklerinin parametrelere göre türevini hesaplamadan örneklenen eylemler aracılığıyla öğrenmeye olanak verir.
+
+Sutton vd. 1999 konferansında sunulan politika gradyan teoremiyle fonksiyon yaklaşımı altında doğrudan politika optimizasyonunu kuramsal bir temele oturtmuştur \cite{suttonpg}. Eylem-değer ve avantaj fonksiyonları, uygun koşullarda çevrenin durum dağılımının türevini açıkça hesaplamadan gradyanın kestirilmesine yardımcı olur. Greensmith vd. \cite{greensmith} taban çizgilerini varyans azaltan kontrol değişkenleri olarak incelemiş; her durumda basit ortalamanın optimal taban çizgisi olmayabileceğini ortaya koymuştur.
+
+2015'te TRPO, politika değişimini bir güven bölgesi aracılığıyla kısıtlayarak büyük güncellemeleri kontrol etmeyi amaçlamıştır \cite{trpo}. Adam optimizasyonu, gradyanın birinci ve ikinci momentlerine dayalı uyarlamalı adımların yaygınlaşmasını sağlamıştır \cite{adam}. 2016'da A3C paralel deneyim ve değer kestirimini birleştirmiştir \cite{a3c}; GAE ise avantaj tahmininde yanlılık-varyans dengesi oluşturmuştur \cite{gae}. 2017'de PPO, politika değişimini daha pratik bir kırpılmış amaç fonksiyonu ile uygulamıştır \cite{ppo}. 2022'de insan tercihleriyle dil modeli uyarlamasında PPO kullanan RLHF çalışmaları, politika optimizasyonunun robotik ve oyun dışındaki kullanımını göstermiştir \cite{ouyang}. REINFORCE bu gelişmelerin temelini oluşturan öğretici bir yöntemdir; modern yöntemlerle eşdeğer performans iddiası çalışmanın kapsamı dışındadır.
+
+\section{Matematiksel Formülasyon ve Algoritmik Teori}
+\subsection{Amaç fonksiyonu ve Monte Carlo getirisi}
+Bir Markov karar süreci $\mathcal{M}=(\mathcal{S},\mathcal{A},P,r,\gamma)$ ile ifade edilir. $P(s'\mid s,a)$ geçiş olasılığı, $r_{t+1}$ yeni ödül ve $\gamma\in[0,1]$ indirgeme katsayısıdır. Bir bölümdeki $t$ zamanının getirisi
+\begin{equation}
+G_t=\sum_{k=t}^{T-1}\gamma^{k-t}r_{k+1},\quad
+G_t=r_{t+1}+\gamma G_{t+1},\ G_T=0.
+\label{eq:return}
+\end{equation}
+Ajanın hedefi başlangıç durumundan beklenen indirgenmiş getiriyi en büyüklemektir:
+\begin{equation}
+J(\theta)=\E_{\tau\sim p_\theta(\tau)}[G_0].
+\label{eq:objective}
+\end{equation}
+Burada $\tau=(s_0,a_0,r_1,\ldots,s_T)$ bir yörüngedir. Monte Carlo yaklaşımı, tamamlanmış bir bölümün gerçek ödüllerinden $G_t$ hesaplar; sonraki değerleri bootstrap ile tahmin etmez. Örneğin üç adımda birer ödül ve $\gamma=0{,}99$ için $G_2=1$, $G_1=1{,}99$, $G_0=2{,}9701$ bulunur. Erken bir karar sonraki ödüllere katkısı oranında güncellenebilir.
+
+\subsection{Log-türev hilesi ve politika gradyanı}
+Pozitif ve türevlenebilir bir olasılık için zincir kuralı:
+\begin{equation}
+\nabla_\theta\log\pi_\theta(a\mid s)=
+\frac{\nabla_\theta\pi_\theta(a\mid s)}{\pi_\theta(a\mid s)}.
+\label{eq:log}
+\end{equation}
+İki tarafı $\pi_\theta(a\mid s)$ ile çarparsak
+\begin{equation}
+\nabla_\theta\pi_\theta=\pi_\theta\nabla_\theta\log\pi_\theta
+\label{eq:identity}
+\end{equation}
+elde edilir. Çevre geçişleri ve başlangıç dağılımı $\theta$'dan bağımsızsa yörünge olasılığı (ödül geçiş tarafından belirleniyorsa)
+\begin{equation}
+p_\theta(\tau)=\rho_0(s_0)
+\prod_{t=0}^{T-1}\pi_\theta(a_t\mid s_t)P(s_{t+1}\mid s_t,a_t)
+\end{equation}
+olarak çarpanlara ayrılır. Türev ve beklentinin yer değiştirebildiği koşullarda Denklem~\eqref{eq:identity} kullanılarak
+\begin{align}
+\nabla_\theta J
+&=\sum_{\tau}G_0(\tau)\nabla_\theta p_\theta(\tau)\nonumber\\
+&=\E\left[G_0\sum_t\nabla_\theta\log\pi_\theta(a_t\mid s_t)\right].
+\label{eq:trajectory}
+\end{align}
+Geçmiş ödüller, o an seçilen eylemin skor terimi ile beklentide sıfırlanır. Böylece sonlu ufukta nedensel, indirgenmiş politika gradyanı
+\begin{equation}
+\nabla_\theta J=\E\left[\sum_t \gamma^t G_t
+\nabla_\theta\log\pi_\theta(a_t\mid s_t)\right]
+\label{eq:pg}
+\end{equation}
+haline gelir. $G_t$ yerine koşullu beklenen eylem değeri $Q^\pi_t(s_t,a_t)$ yazıldığında politika gradyan teoreminin bu ufka uyarlanmış biçimi elde edilir \cite{suttonpg,suttonbook}. REINFORCE, $Q^\pi_t$ yerine örnek getiriyi kullanır. Dış $\gamma^t$, başlangıç durumuna göre indirgenmiş amaçla tutarlıdır ve kodda yer almaktadır.
+
+\subsection{Parametrik politika ve gradyan boyutları}
+Sentetik problemde $s\in\R^2$, $W\in\R^{2\times2}$, $z=Ws\in\R^2$ seçilmiştir. Softmax ileri geçişi
+\begin{equation}
+p_i=\pi_W(i\mid s)=\frac{\exp(z_i)}{\sum_{j=0}^{1}\exp(z_j)}
+\label{eq:softmax}
+\end{equation}
+ile iki skorun toplamı 1 olan olasılıklara dönüşmesini sağlar. $W=0$ iken $p=(0,5;0,5)$ olur. Log-olasılık $\log p_a=z_a-\log\sum_j\exp z_j$ olduğundan
+\begin{equation}
+\frac{\partial\log p_a}{\partial z_j}=\mathbf{1}_{j=a}-p_j.
+\end{equation}
+Ağırlık bileşeni için $\partial z_j/\partial W_{jk}=s_k$ kullanılır:
+\begin{equation}
+\nabla_W\log\pi_W(a\mid s)=(e_a-p)s^\top\in\R^{2\times2}.
+\label{eq:score}
+\end{equation}
+$e_a$ seçilen eylemin one-hot vektörüdür. Dış çarpım dört ağırlığa ait türevi verir. Tek örnek için gradyan çıkışı:
+\begin{equation}
+W\leftarrow W+\alpha\gamma^t(G_t-b(s_t))
+\nabla_W\log\pi_W(a_t\mid s_t).
+\label{eq:update}
+\end{equation}
+$\alpha$ öğrenme oranı, $b$ ise taban çizgisidir. Standart yöntemde $b=0$ seçilir. Negatif kaybı minimize eden optimizasyon araçları kullanıldığında gradyan işareti ters çevrilir.
+
+\subsection{Taban çizgisinin beklentiye etkisi}
+Taban çizgisi, seçilen eylemden bağımsız bir referanstır. Sabit bir durumda beklenti alınırsa
+\begin{align}
+&\E_{a\sim\pi}[b(s)\nabla_\theta\log\pi_\theta(a\mid s)]\nonumber\\
+&=b(s)\sum_a\pi_\theta(a\mid s)\nabla_\theta\log\pi_\theta(a\mid s)\nonumber\\
+&=b(s)\sum_a\nabla_\theta\pi_\theta(a\mid s)\nonumber\\
+&=b(s)\nabla_\theta 1=0.
+\label{eq:baseline}
+\end{align}
+Dolayısıyla $G_t$ yerine $A_t=G_t-b(s_t)$ kullanılması beklenen gradyanı değiştirmez. Parametreli bir $b$ bile politika gradyanında sabit ele alınmalı ve onun üzerinden türev alınmamalıdır. Sürekli eylemlerde toplam yerine integral kullanılır. Taban çizgisi, her örneğin güncellemesini değiştirdiğinden kestirimin varyansını etkileyebilir. $u=\nabla_\theta\log\pi$ ile koşullu ikinci momenti en aza indiren taban çizgisi:
+\begin{equation}
+b^*(s)=\frac{\E[G\|u\|^2\mid s]}{\E[\|u\|^2\mid s]}.
+\label{eq:optbaseline}
+\end{equation}
+Payda sıfır değilse bu sonuç $\E[(G-b)^2\|u\|^2\mid s]$ ifadesinin $b$'ye göre türevi sıfırlanarak bulunur. Bu nedenle $\E[G\mid s]$ her durumda varyans açısından en iyi taban çizgisi değildir \cite{greensmith}.
+
+\subsection{Yakınsama ve olasılıksal davranış}
+Sınırlı ödüller, sonlu ufuk ve düzgün politika gibi koşullarda politika gradyanı kestirimi yansız olabilir. Klasik stokastik yaklaşım analizlerinde sınırlı ikinci moment ve uygun azalan adım dizisi ($\sum_k\alpha_k=\infty$, $\sum_k\alpha_k^2<\infty$) gibi varsayımlarla durağan noktalara yaklaşma incelenebilir; bu, küresel optimum garantisi değildir. Sabit öğrenme oranlı Adam kullanan mevcut deney için böyle bir yakınsama teoremi ileri sürülmemiştir. Softmax olasılıkları pozitiftir ve keşfe izin verir; ancak büyük skor farkları doygunluğa ve küçük gradyanlara yol açabilir.
+
+\section{Mekanizma Analizi ve Deneysel Doğrulama}
+\subsection{Kontrollü sentetik deney: tek adımlık güncelleme}
+İki eylemli bir problemde $s=(1,0)^\top$ ve $W=0$ sabit tutulmuştur. Eylem 0 için $G=3$, eylem 1 için $G=1$ atanmıştır. Her eylem ayrı ayrı aynı başlangıç ağırlıkları üzerinden $\alpha=0,2$ ile bir kez güncellenmiştir. $b=0$ ve $b=2$ durumları karşılaştırılmıştır. Buradaki $b=2$ eşit eylem olasılığı altında beklenen getiridir. İşaret etkisini izole etmek için problem bir adımlı tasarlanmıştır.
+\begin{table}[!t]
+\caption{Tek güncellemede seçilen eylemin olasılığı; başlangıç her durumda 0,5}
+\label{tab:prob}
+\centering\small
+\begin{tabular}{llrrr}
+\toprule
+Yöntem & $G$ & $G-b$ & Son $p_a$ & $\Delta\log p_a$\\
+\midrule
+Standart &3&3&0,6457&+0,2557\\
+Standart &1&1&0,5498&+0,0950\\
+Baseline &3&1&0,5498&+0,0950\\
+Baseline &1&$-1$&0,4502&$-0,1050$\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{figure}[!t]
+\centering\includegraphics[width=\columnwidth]{01_log_olasilik.pdf}
+\caption{Aynı başlangıç politikasından bağımsız güncelleme: her iki pozitif getiri standart yöntemde seçilen eylemi artırırken taban çizgisi, düşük getirili eylemin log-olasılığını azaltır. Değerler doğal logaritma farkıdır, yüzde değildir.}
+\label{fig:log}
+\end{figure}
+Örneğin düşük getirili eylem için $e_1-p=(-0,5;0,5)^\top$ olup standart güncelleme ikinci eylemin skorunu yükseltir. $b=2$ çıkarıldığında çarpan $-1$ olur ve yön tersine döner. Tablo~\ref{tab:prob} ile Şekil~\ref{fig:log} bu sonucu gösterir. Standart REINFORCE'un uzun vadede düşük getirili eylemleri mutlaka artırdığı iddia edilmemektedir: tek örnek güncellemesi ile tüm örneklerin beklenen gradyanı ayrı kavramlardır.
+
+\subsection{Varyansın kontrollü ölçümü}
+Aynı durum ve politika sabitken tohum 42 ile kategorik dağılımdan 10.000 eylem örneklenmiştir. Kestirimler $g_0=G(e_a-p)s^\top$ ve $g_b=(G-b)(e_a-p)s^\top$ biçimindedir. $W$'nin dört bileşeninin örnek varyanslarının toplamı (kovaryans matrisinin izi) karşılaştırılmıştır. Analitik olarak yalnız ilk sütunda sıfır olmayan elemanlar bulunur. Standart yöntemde eylem 0 için $(1,5;-1,5)^\top$, eylem 1 için $(-0,5;0,5)^\top$ elde edilir. Beklenen ilk sütun $(0,5;-0,5)^\top$ ve toplam varyans 2'dir. Taban çizgili durumda iki eylem de $(0,5;-0,5)^\top$ ürettiği için aynı beklenen gradyan korunurken varyans sıfır olur.
+\begin{figure}[!t]
+\centering\includegraphics[width=0.95\columnwidth]{02_varyans.pdf}
+\caption{Sabit durum/politika ve 10.000 eşleştirilmiş örnek altında gradyan varyanslarının toplamı: standart 1,999982, taban çizgili 0. Bu özel deneyde gradyan sıfır değil, sabittir.}
+\label{fig:var}
+\end{figure}
+Şekil~\ref{fig:var}'deki örnekleme sonucu analitik 2 değerine çok yakındır. Taban çizgisi etkiyi tüm örneklerde eşitlediğinden varyans 0'dır. Bu, CartPole'deki varyansın sıfır olduğu anlamına gelmez; burada ödüller deterministik, politika eşit olasılıklı ve taban çizgisi tam olarak bilinir.
+
+\subsection{İki boyutlu politika öğrenimi}
+Sentetik durumlar $[-1,1]^2$ üzerinde düzgün dağılımdan örneklenmiştir. $s_1+s_2\geq0$ için eylem 0, diğer durumda eylem 1 doğru olup doğru karara 3, yanlış karara 1 ödül verilmiştir. 100 güncellemede 32 durumdan oluşan batch, $\alpha=0,2$ ve $b=2$ kullanılmıştır. Ajan doğru eylem etiketini değil, ödülü kullanarak doğrudan karar olasılıklarını öğrenir.
+\begin{figure}[!t]
+\centering\includegraphics[width=0.92\columnwidth]{03_sentetik_politika.pdf}
+\caption{Öğrenilen $P(a=0\mid s)$ olasılığının iki boyutlu durum uzayında dağılımı; kesikli çizgi gerçek ödül kuralının sınırıdır. Mavi yüksek, kırmızı düşük eylem 0 olasılığını gösterir.}
+\label{fig:contour}
+\end{figure}
+Şekil~\ref{fig:contour}, renk geçişinin gerçek karar sınırına yaklaştığını gösterir. Modelin doğrusal skorları nedeniyle $p_0=0,5$ düzeyi doğrusal bir sınırdır. Dolayısıyla deney karmaşık doğrusal olmayan karar sınırlarının öğrenileceğini göstermez; amaç, gradyanın olasılık yüzeyi üzerindeki etkisini açığa çıkarmaktır.
+
+\subsection{CartPole-v1 ortamı ve karşılaştırma tasarımı}
+Gymnasium, standart etkileşim arayüzü sağlayan bir pekiştirmeli öğrenme kütüphanesidir \cite{gym}. CartPole-v1'de ajan arabanın konumu/hızı ile çubuğun açısını/açısal hızını gözlemler. İki ayrık eylem araca sola veya sağa kuvvet uygular. Her adım +1 ödül getirir; çubuğun açısı veya arabanın konumu sınırı aştığında veya 500 adım tamamlandığında bölüm sonlanır \cite{cartpole}. Zaman sınırı deneyde sonlu görev ufku kabul edilmiştir.
+
+Durum $s\in\R^4$ iken özellik vektörü $x=(s_1,s_2,10s_3,s_4,1)^\top\in\R^5$ kullanılmıştır. Açı 10 ile ölçeklenmiş, son sabit özellik bias rolündedir. Bu kez kodda ağırlık yönelimi $W\in\R^{5\times2}$, skorlar $x^\top W\in\R^2$ ve olasılıklar $p\in\R^2$ şeklindedir. İki eylem için sigmoid skor farkı taşmayı önlemek üzere $[-60,60]$ aralığına kırpılarak örnekleme yapılır. $T$ adımlı bir bölümde $X\in\R^{T\times5}$, $E,P\in\R^{T\times2}$, $E$ one-hot eylem matrisidir. Batch gradyanı:
+\begin{equation}
+\widehat g=\frac{1}{B}\sum_{j=1}^{B}
+ X_j^\top\operatorname{diag}(\gamma^t A_{j,t})(E_j-P_j)
+\label{eq:batch}
+\end{equation}
+olup sonuç $5\times2$ boyutundadır. Standart yöntemde $A=G$, diğer yöntemde $A=G-b(s)$ alınmıştır.
+
+Taban çizgisi dokuz elemanlı $\phi(x)=[x;x_1^2,\dots,x_4^2]$ ile $b(s)=\phi(x)^\top c$ olarak tahmin edilmiştir. Güncel batch boyunca $c$ sabittir. Sonrasında regresyon katsayısı
+\begin{align}
+\tilde c&=(\Phi^\top\Phi+5I_9)^{-1}\Phi^\top G,\nonumber\\
+c&\leftarrow0,8c+0,2\tilde c
+\label{eq:critic}
+\end{align}
+ile güncellenir (kodda matris tersi yerine doğrusal sistem çözülür). Böylece örneğin getirisi aynı örneğe uydurulan taban çizgisiyle geriye dönük biçimde değiştirilmez. Taban çizgisi TD bootstrap yapmadığından yöntem Monte Carlo REINFORCE'tur.
+
+Her iki politikada Adam ile gradyan çıkışı uygulanmıştır \cite{adam}. Batch gradyanı $g_k$ için $m_k=0,9m_{k-1}+0,1g_k$, $v_k=0,999v_{k-1}+0,001g_k^2$ (eleman bazında) hesaplanır; başlangıçtaki moment yanlılığı düzeltilir:
+\begin{equation}
+W_{k+1}=W_k+\alpha\frac{m_k/(1-0,9^k)}
+{\sqrt{v_k/(1-0,999^k)}+10^{-8}}.
+\label{eq:adam}
+\end{equation}
+\begin{table}[!t]
+\caption{CartPole deneyinde kontrol edilen hiperparametreler}
+\label{tab:hyper}
+\centering\small
+\begin{tabular}{ll}
+\toprule
+Parametre & Değer\\
+\midrule
+Ortam & CartPole-v1\\
+Politika ağırlıkları & $5\times2$, sıfır başlangıç\\
+Tohumlar & 42, 43, 44\\
+İndirgeme $\gamma$ & 0,99\\
+Adam öğrenme oranı & 0,03\\
+Batch / güncelleme & 8 tamamlanmış bölüm\\
+Güncelleme / tohum & 80 (640 bölüm)\\
+Test / tohum & 20 ayrı bölüm\\
+Taban çizgisi (varsa) & 9 özellik, ridge 5, yumuşatma 0,2\\
+\bottomrule
+\end{tabular}
+\end{table}
+Tablo~\ref{tab:hyper}'deki aynı bütçe ve politika mimarisi kullanılarak iki yöntem, her biri üç tohumla eğitilmiştir. Politika örnekleme tohumları ve ortam başlangıçları kodda ayrıdır. Değerlendirmede ağırlıklar sabitlenmiş ve her tohum için 20 yeni bölüm stokastik politika ile yürütülmüştür.
+
+\subsection{CartPole sonuçları}
+Şekil~\ref{fig:cartpole}, kayıtlı ilk çalıştırmanın öğrenme eğrisidir. Her sekiz bölümün ortalama ödülü önce tohum bazında hesaplanmış, sonra üç tohumun ortalaması çizilmiştir. Gölgeler tohumlar arası $\pm1$ standart sapmadır; güven aralığı değildir.
+\begin{figure}[!t]
+\centering\includegraphics[width=\columnwidth]{04_cartpole_ogrenme.pdf}
+\caption{Kayıtlı ilk CartPole-v1 çalıştırması: standart ve taban çizgili REINFORCE, 3 tohum, 8 bölüm/batch; çizgiler ortalama, gölgeler tohumlar arası standart sapmadır.}
+\label{fig:cartpole}
+\end{figure}
+\begin{table}[!t]
+\caption{İlk ve tekrar çalıştırmalarının test ödülleri, tohum başına 20 bölüm}
+\label{tab:results}
+\centering\small
+\begin{tabular}{lrrrr}
+\toprule
+ &\multicolumn{2}{c}{İlk çalıştırma}&\multicolumn{2}{c}{Öğrenci tekrarı}\\
+Tohum & Std. & Baseline & Std. & Baseline\\
+\midrule
+42&446,50&493,60&446,50&500,00\\
+43&465,80&494,15&465,80&494,15\\
+44&473,85&487,85&473,85&493,75\\
+\midrule
+Ortalama&462,05&491,87&462,05&495,97\\
+\bottomrule
+\end{tabular}
+\end{table}
+İlk çalıştırmada son 80 eğitim bölümünün üç tohum ortalaması standart yöntemde 462,90, taban çizgili yöntemde 495,59'dur. 60 test bölümünün ortalaması taban çizgisiyle 29,82 puan (\%6,45 göreli) artmıştır. Öğrencinin bilgisayarındaki tekrar çalıştırmada ise son 80 eğitim bölümü ortalamaları 462,90 ve 489,55; test ortalamaları 462,05 ve 495,97 bulunmuştur. Bu, aynı standart ortalamaya göre \%7,34 artıştır. Tablo~\ref{tab:results} her iki kaydı ayrı ayrı gösterir. Her iki deneyin ham CSV dosyaları arşivlenmiştir. Öğrencinin güncel koşusundaki 3.840 eğitim ve 120 test kaydından hesaplanan ortalamalar özetle eşleşmiş; önceki öğrenci koşusunun JSON özeti de sayısal olarak aynen elde edilmiştir. Şekil~\ref{fig:repeat} güncel koşunun vektör grafiğidir.
+\begin{figure}[!t]
+\centering\includegraphics[width=\columnwidth]{04_ogrenci_tekrar.pdf}
+\caption{Öğrencinin güncel CartPole-v1 koşusu: üç tohum ortalaması ve tohumlar arası standart sapma. Ham ödüller ve ortam kaydı kod deposunda yer alır.}
+\label{fig:repeat}
+\end{figure}
+
+\section{Tartışma, Çıkarımlar ve Sınırlar}
+\subsection{Mekanizma, hesaplama maliyeti ve sayısal kararlılık}
+Sentetik deneyler, taban çizgisinin beklenen gradyanı değiştirmeden düşük getirili tekil örneğin güncelleme yönünü tersine çevirebildiğini doğrulamıştır. CartPole sonuçları taban çizgili politikanın bu küçük kontrol görevinde daha iyi bölüm ödüllerine ulaştığını göstermektedir. Ancak CartPole eğrisinde gradyan varyansı doğrudan ölçülmemiştir. Bu nedenle performans farkı ile sentetik deneydeki varyans azalması arasında kesin bir nedensellik ölçümü yapıldığı iddia edilmemelidir.
+
+NumPy ile Softmax hesabında her skor satırından maksimum skor çıkarılır; bu normalizasyon dağılımı değiştirmez ancak üstel taşmayı önler. PyTorch gibi otomatik türev araçları kullanıldığında log-softmax veya logits parametreli kategorik dağılımlar sayısal kararlılığı destekler; ayrıca değer tahmini politika kaybına girerken hesabın ayrılması gerekir. Bu çalışmada türevler NumPy ile açıkça hesaplanmış, hazır bir RL eğitim kütüphanesi kullanılmamıştır. Gymnasium çevre geçişlerini, Matplotlib grafik üretimini sağlar.
+
+$T$ adım, $d$ özellik ve $K$ eylem için doğrusal politika ve gradyan hesabı $O(TdK)$ zaman ve yörünge saklaması yaklaşık $O(T(d+K))$ bellek gerektirir. Batch maliyeti toplam bölüm uzunluğuyla artar. Taban çizgisi için $q$ özellikli ridge regresyonun normal denklem hesabı $O(Nq^2+q^3)$, bellek maliyeti toplu tasarım matrisi saklandığında $O(Nq)$ mertebesindedir ($N$: batch'teki adım sayısı). Burada $q=9$ olduğu için ek maliyet küçüktür. Daha uzun ufuklarda Monte Carlo getirilerinin gecikmeli gelmesi, seyrek ödüller ve yüksek varyans örnek verimliliğini düşürür. Çok büyük öğrenme oranı politikayı aniden değiştirebilir; doymuş eylem olasılıkları keşfi kısıtlayabilir.
+
+\subsection{Güvenilirlik ve güncel yöntemlerle ilişki}
+Üç rastgelelik tohumu, tek başlangıca bağımlılığı azaltır fakat güçlü istatistiksel genelleme için yetersizdir. 500 puanlık üst sınır yöntemlerin farkını gizleyebilir. Doğrusal politika ve tek ortam, daha zor görevleri temsil etmez. Öğrencinin güncel koşusu Windows 11, Python 3.14.11, NumPy 2.3.5, Matplotlib 3.10.8, Gymnasium 1.1.1 ve OpenBLAS 0.3.30 ile yürütülmüştür. Önceki öğrenci koşusuyla JSON özeti eşleşmiştir. İlk koşuya kıyasla taban çizgili sonuçların farklılaşması platform ve kayan nokta/BLAS farklarıyla ilişkili olabilir; kesin neden gösterilmemiştir. Farklı makinelerde birebir eşitlik doğrulanmamıştır. İki koşunun CSV verileri ve güncel ortam kaydı ayrı saklanır. Yeniden üretimde aynı Python ve paket sürümleri, aynı BLAS ortamı ve donanım tercih edilmelidir.
+
+Actor-critic yöntemleri ek bir değer tahmincisiyle öğrenme sinyalini daha erken üretebilir. GAE, farklı uzunlukta avantaj tahminlerinin karışımıyla yanlılık ve varyans arasında tercih yapar; TRPO ve PPO politika değişimini kontrol ederek eğitimin istikrarını artırmaya çalışır \cite{gae,trpo,ppo}. Büyük dil modellerinde ve sürekli robotik kontrolünde modern politika optimizasyonu yöntemleri önem taşımaktadır. Bu çalışmanın küçük ölçekli örnekleri, söz konusu yöntemlerin temelindeki skor gradyanı ve avantaj fikrini açıklamak için yararlıdır. Tarayıcıda geliştirilen ek görsel CartPole demoları öğretim amaçlıdır; bağımsız JavaScript uygulamasının sonuçları Python deneyine dahil edilmemiştir.
+
+\subsection{Sonuç}
+Çalışmada log-türev hilesi ve eylemden bağımsız taban çizgisinin etkisi hem analitik hem deneysel olarak incelenmiştir. Kontrollü deneyde sıfır varyansın matematiksel nedeni açıkça gösterilmiş, iki boyutlu durum uzayında ödüle dayalı politika öğrenimi görselleştirilmiş ve CartPole'de standart REINFORCE ile taban çizgili sürüm karşılaştırılmıştır. Sonuçlar incelenen koşullarda taban çizgisinin yararlı olduğunu desteklemektedir; ancak genel üstünlük ya da sıfır varyans garantisi sunmamaktadır. Gelecekte daha fazla tohum, farklı kontrol ortamları ve eğitim boyunca doğrudan gradyan varyansı ölçümleriyle bulgular genişletilebilir.
+
+\begin{thebibliography}{12}
+\bibitem{suttonbook} R. S. Sutton and A. G. Barto, \emph{Reinforcement Learning: An Introduction}, 2nd ed. Cambridge, MA, USA: MIT Press, 2018, ch. 13.
+\bibitem{watkins} C. J. C. H. Watkins and P. Dayan, “Q-learning,” \emph{Machine Learning}, vol. 8, pp. 279--292, 1992, doi: 10.1007/BF00992698.
+\bibitem{williams} R. J. Williams, “Simple statistical gradient-following algorithms for connectionist reinforcement learning,” \emph{Machine Learning}, vol. 8, pp. 229--256, 1992, doi: 10.1007/BF00992696.
+\bibitem{suttonpg} R. S. Sutton, D. McAllester, S. Singh, and Y. Mansour, “Policy gradient methods for reinforcement learning with function approximation,” in \emph{Adv. Neural Inf. Process. Syst.}, vol. 12, 1999, pp. 1057--1063.
+\bibitem{greensmith} E. Greensmith, P. L. Bartlett, and J. Baxter, “Variance reduction techniques for gradient estimates in reinforcement learning,” \emph{J. Mach. Learn. Res.}, vol. 5, pp. 1471--1530, 2004.
+\bibitem{trpo} J. Schulman, S. Levine, P. Abbeel, M. Jordan, and P. Moritz, “Trust region policy optimization,” in \emph{Proc. ICML}, 2015, pp. 1889--1897.
+\bibitem{adam} D. P. Kingma and J. Ba, “Adam: A method for stochastic optimization,” in \emph{Proc. ICLR}, 2015, arXiv:1412.6980.
+\bibitem{a3c} V. Mnih \emph{et al.}, “Asynchronous methods for deep reinforcement learning,” in \emph{Proc. ICML}, 2016, pp. 1928--1937.
+\bibitem{gae} J. Schulman, P. Moritz, S. Levine, M. Jordan, and P. Abbeel, “High-dimensional continuous control using generalized advantage estimation,” in \emph{Proc. ICLR}, 2016, arXiv:1506.02438.
+\bibitem{ppo} J. Schulman, F. Wolski, P. Dhariwal, A. Radford, and O. Klimov, “Proximal policy optimization algorithms,” arXiv:1707.06347, 2017.
+\bibitem{ouyang} L. Ouyang \emph{et al.}, “Training language models to follow instructions with human feedback,” in \emph{Adv. Neural Inf. Process. Syst.}, vol. 35, pp. 27730--27744, 2022.
+\bibitem{gym} M. Towers \emph{et al.}, “Gymnasium: A standard interface for reinforcement learning environments,” 2024, doi: 10.5281/zenodo.13902792.
+\bibitem{cartpole} Farama Foundation, “Cart Pole,” Gymnasium documentation. [Online]. Available: \url{https://gymnasium.farama.org/environments/classic_control/cart_pole/}
+\end{thebibliography}
+\end{document}

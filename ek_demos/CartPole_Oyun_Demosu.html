@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="tr">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>CartPole | Denge Deneyi</title>
+        <style>
+            * {
+                box-sizing: border-box;
+            }
+
+            body {
+                margin: 0;
+                padding: 24px;
+                background: #f5f4ef;
+                color: #17334b;
+                font: 16px system-ui,sans-serif;
+            }
+
+            .wrap {
+                max-width: 880px;
+                margin: auto;
+            }
+
+            h1 {
+                margin: 0 0 6px;
+                font-size: clamp(25px,4vw,38px);
+            }
+
+            p {
+                line-height: 1.5;
+                margin: 8px 0 16px;
+            }
+
+            .panel {
+                background: white;
+                border: 1px solid #d6e1e6;
+                border-radius: 16px;
+                padding: 18px;
+            }
+
+            .metrics {
+                display: grid;
+                grid-template-columns: repeat(3,1fr);
+                gap: 10px;
+                margin-bottom: 12px;
+            }
+
+            .metric {
+                padding: 12px;
+                background: #edf3f6;
+                border-radius: 9px;
+            }
+
+            .metric small {
+                display: block;
+                color: #536b7c;
+            }
+
+            .metric strong {
+                font-size: 24px;
+                font-variant-numeric: tabular-nums;
+            }
+
+            canvas {
+                display: block;
+                width: 100%;
+                height: auto;
+                background: #f9fafb;
+                border: 1px solid #d6e1e6;
+                border-radius: 10px;
+            }
+
+            .buttons {
+                display: flex;
+                gap: 8px;
+                flex-wrap: wrap;
+                margin: 12px 0;
+            }
+
+            button {
+                font: inherit;
+                font-weight: 650;
+                border: 1px solid #b6c7d1;
+                border-radius: 9px;
+                padding: 12px 16px;
+                background: white;
+                color: #17334b;
+                cursor: pointer;
+                touch-action: none;
+            }
+
+            button.primary {
+                background: #0d596c;
+                color: white;
+                border-color: #0d596c;
+            }
+
+            button.active {
+                background: #d6e8ec;
+            }
+
+            button:disabled {
+                opacity: .45;
+                cursor: default;
+            }
+
+            button:focus-visible {
+                outline: 3px solid #d28b31;
+                outline-offset: 2px;
+            }
+
+            .controls button {
+                flex: 1;
+            }
+
+            .status {
+                min-height: 48px;
+                color: #245669;
+                font-weight: 650;
+            }
+
+            .note {
+                font-size: 14px;
+                color: #4e6574;
+            }
+
+            @media(max-width:480px) {
+                body {
+                    padding: 12px;
+                }
+                .panel {
+                    padding: 12px;
+                }
+                .metric {
+                    padding: 8px;
+                }
+                .metric strong {
+                    font-size: 18px;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <main class="wrap">
+            <h1>CartPole: Çubuğu dengede tut!</h1>
+            <p>Arabayı sola veya sağa iterek çubuğun düşmesini engelle. Her başarılı zaman adımı +1 ödül; hedef 500 adım.</p>
+            <div class="panel">
+                <div class="metrics">
+                    <div class="metric">
+                        <small>Ödül</small>
+                        <strong id="score">0 / 500</strong>
+                    </div>
+                    <div class="metric">
+                        <small>En iyi</small>
+                        <strong id="best">0</strong>
+                    </div>
+                    <div class="metric">
+                        <small>Çubuk açısı</small>
+                        <strong id="angle">0,0°</strong>
+                    </div>
+                </div>
+                <canvas id="scene" width="800" height="340" aria-label="Araba ve dengelenen çubuk simülasyonu">
+                </canvas>
+                <div class="buttons">
+                    <button class="primary" id="start">Başlat / yeniden başlat</button>
+                    <button id="pause" disabled>Duraklat</button>
+                    <button id="random">Rastgele ajanı dene</button>
+                </div>
+                <div class="buttons controls">
+                    <button id="left">← Sola it</button>
+                    <button id="right">Sağa it →</button>
+                </div>
+                <p class="status" id="status" role="status" aria-live="polite">Hazır. Başlat'a bas ve klavyedeki ← / → tuşlarını kullan.</p>
+                <div class="note">
+                    <b>Sunum notu:</b> Durum; konum, hız, açı ve açısal hızdan oluşur. Eylem 0 sola, eylem 1 sağa kuvvet uygular. Araba sınırı aşarsa veya çubuk 12° sınırını geçerse bölüm biter. Rastgele ajan öğrenmez. Bu tarayıcı demosu görsel amaçlıdır; rapordaki Gymnasium eğitim deneyi ve ödül sonuçları ayrı çalıştırılır.</div>
+            </div>
+        </main>
+        <script>
+            (() => {
+                "use strict";
+                const $ = id => document.getElementById(id);
+                const canvas = $("scene");
+                const ctx = canvas.getContext("2d");
+                const limit = 12 * Math.PI / 180;
+                const dt = 0.02;
+                let x = 0;
+                let v = 0;
+                let a = 0.025;
+                let w = 0;
+                let score = 0;
+                let best = 0;
+                let running = false;
+                let paused = false;
+                let mode = "human";
+                let held = null;
+                let last = 0;
+                let acc = 0;
+                const start = $("start");
+                const pause = $("pause");
+                const random = $("random");
+                const left = $("left");
+                const right = $("right");
+
+                // Araba, çubuk ve skor çizimi.
+                function draw() {
+                    const W = canvas.width;
+                    const H = canvas.height;
+                    const base = 270;
+                    const scale = 130;
+                    const c = W / 2 + x * scale;
+                    ctx.clearRect(0, 0, W, H);
+                    ctx.fillStyle = "#f9fafb";
+                    ctx.fillRect(0, 0, W, H);
+                    ctx.fillStyle = "#f3e5e3";
+                    ctx.fillRect(0, 0, W / 2 - 2.4 * scale, H);
+                    ctx.fillRect(W / 2 + 2.4 * scale, 0, W / 2 - 2.4 * scale, H);
+                    ctx.strokeStyle = "#9badb7";
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([7, 6]);
+                    ctx.beginPath();
+                    ctx.moveTo(W / 2, 55);
+                    ctx.lineTo(W / 2, base);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                    ctx.strokeStyle = "#6c8192";
+                    ctx.lineWidth = 4;
+                    ctx.beginPath();
+                    ctx.moveTo(16, base + 18);
+                    ctx.lineTo(W - 16, base + 18);
+                    ctx.stroke();
+                    ctx.fillStyle = "#28799b";
+                    ctx.fillRect(c - 38, base - 25, 76, 35);
+                    ctx.fillStyle = "#17334b";
+                    for (const off of [-25, 25]) {
+                        ctx.beginPath();
+                        ctx.arc(c + off, base + 11, 10, 0, 2 * Math.PI);
+                        ctx.fill();
+                    }
+                    const pivot = base - 23;
+                    const length = 142;
+                    ctx.strokeStyle = Math.abs(a) > limit * 0.8 ? "#bd4435" : "#b46e38";
+                    ctx.lineWidth = 12;
+                    ctx.lineCap = "round";
+                    ctx.beginPath();
+                    ctx.moveTo(c, pivot);
+                    ctx.lineTo(c + Math.sin(a) * length, pivot - Math.cos(a) * length);
+                    ctx.stroke();
+                    ctx.fillStyle = "#17334b";
+                    ctx.beginPath();
+                    ctx.arc(c, pivot, 7, 0, 2 * Math.PI);
+                    ctx.fill();
+                    ctx.lineCap = "butt";
+                    ctx.fillStyle = "#536b7c";
+                    ctx.font = "15px system-ui";
+                    ctx.textAlign = "center";
+                    ctx.fillText("−2,4 m", W / 2 - 2.4 * scale, 321);
+                    ctx.fillText("0", W / 2, 321);
+                    ctx.fillText("+2,4 m", W / 2 + 2.4 * scale, 321);
+                    $("score").textContent = score + " / 500";
+                    $("best").textContent = best;
+                    $("angle").textContent = (a * 180 / Math.PI).toFixed(1).replace(".", ",") + "°";
+                }
+
+                // Seçilen oyun modunda yeni bölüm başlat.
+                function reset(which) {
+                    mode = which;
+                    x = 0;
+                    v = 0;
+                    a = 0.025 * (Math.random() < 0.5 ? -1 : 1);
+                    w = 0;
+                    score = 0;
+                    held = null;
+                    acc = 0;
+                    last = 0;
+                    running = true;
+                    paused = false;
+                    pause.disabled = false;
+                    pause.textContent = "Duraklat";
+                    $("status").textContent = mode === "human"
+                        ? "Sen kontrol ediyorsun: ← / →"
+                        : "Rastgele ajan: her adımda rastgele bir eylem seçer.";
+                    draw();
+                }
+
+                function step() {
+                    // CartPole dinamiği ve Euler integrasyonu (görsel simülasyon).
+                    let force = 0;
+                    if (mode === "random") {
+                        force = Math.random() < 0.5 ? -10 : 10;
+                    } else if (held === "left") {
+                        force = -10;
+                    } else if (held === "right") {
+                        force = 10;
+                    }
+                    const cos = Math.cos(a);
+                    const sin = Math.sin(a);
+                    const temp = (force + 0.05 * w * w * sin) / 1.1;
+                    const aw = (9.8 * sin - cos * temp) / (0.5 * (4 / 3 - 0.1 * cos * cos / 1.1));
+                    const ax = temp - 0.05 * aw * cos / 1.1;
+                    x += dt * v;
+                    v += dt * ax;
+                    a += dt * w;
+                    w += dt * aw;
+                    score++;
+                    if (mode === "human") {
+                        best = Math.max(best, score);
+                    }
+                    if (Math.abs(a) > limit || Math.abs(x) > 2.4 || score >= 500) {
+                        running = false;
+                        pause.disabled = true;
+                        held = null;
+                        $("status").textContent = score >= 500
+                            ? "Başarılı! 500 adım tamamlandı."
+                            : "Bölüm sona erdi. Ödül: " + score + ". Tekrar dene!";
+                    }
+                }
+
+                // Zaman adımlarını animasyon karelerinden bağımsız ilerlet.
+                function loop(t) {
+                    if (running && !paused) {
+                        if (last) {
+                            acc += Math.min(t - last, 100);
+                        }
+                        last = t;
+                        let count = 0;
+                        while (acc >= 20 && running && count++ < 5) {
+                            step();
+                            acc -= 20;
+                        }
+                        draw();
+                    } else {
+                        last = 0;
+                        acc = 0;
+                    }
+                    requestAnimationFrame(loop);
+                }
+
+                // Klavye, fare ve dokunmatik ekran kontrolleri.
+                start.addEventListener("click", () => reset("human"));
+                random.addEventListener("click", () => reset("random"));
+                pause.addEventListener("click", () => {
+                    if (!running) {
+                        return;
+                    }
+                    paused = !paused;
+                    held = null;
+                    pause.textContent = paused ? "Devam et" : "Duraklat";
+                    if (paused) {
+                        $("status").textContent = "Duraklatıldı.";
+                    } else if (mode === "human") {
+                        $("status").textContent = "Sen kontrol ediyorsun: ← / →";
+                    } else {
+                        $("status").textContent = "Rastgele ajan denemesi sürüyor.";
+                    }
+                });
+                window.addEventListener("keydown", e => {
+                    if (!["ArrowLeft", "ArrowRight"].includes(e.key)) {
+                        return;
+                    }
+                    e.preventDefault();
+                    held = e.key === "ArrowLeft" ? "left" : "right";
+                });
+                window.addEventListener("keyup", e => {
+                    const releasedLeft = held === "left" && e.key === "ArrowLeft";
+                    const releasedRight = held === "right" && e.key === "ArrowRight";
+                    if (releasedLeft || releasedRight) {
+                        held = null;
+                    }
+                });
+                for (const [btn, dir] of [[left, "left"], [right, "right"]]) {
+                    btn.addEventListener("pointerdown", e => {
+                        btn.setPointerCapture(e.pointerId);
+                        held = dir;
+                        btn.classList.add("active");
+                    });
+                    const release = () => {
+                        if (held === dir) {
+                            held = null;
+                        }
+                        btn.classList.remove("active");
+                    };
+                    for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) {
+                        btn.addEventListener(event, release);
+                    }
+                }
+                window.addEventListener("blur", () => {
+                    held = null;
+                    if (running && !paused) {
+                        pause.click();
+                    }
+                });
+                draw();
+                requestAnimationFrame(loop);
+            })();
+        </script>
+    </body>
+</html>

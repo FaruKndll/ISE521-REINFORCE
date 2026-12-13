@@ -1,0 +1,780 @@
+<!doctype html>
+<html lang="tr">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>CartPole — REINFORCE Ajan Eğitimi</title>
+        <style>
+            * {
+                box-sizing: border-box;
+            }
+
+            body {
+                margin: 0;
+                background: #f4f5f2;
+                color: #15334b;
+                font: 16px system-ui,sans-serif;
+                padding: 24px;
+            }
+
+            .wrap {
+                max-width: 1080px;
+                margin: auto;
+            }
+
+            h1 {
+                margin: 0 0 6px;
+                font-size: clamp(25px,4vw,39px);
+            }
+
+            h2 {
+                font-size: 19px;
+                margin: 0 0 10px;
+            }
+
+            p {
+                line-height: 1.5;
+                margin: 8px 0 16px;
+            }
+
+            .grid {
+                display: grid;
+                grid-template-columns: 1.3fr 1fr;
+                gap: 14px;
+            }
+
+            .panel {
+                background: white;
+                border: 1px solid #d5e0e6;
+                border-radius: 14px;
+                padding: 16px;
+            }
+
+            .metrics {
+                display: grid;
+                grid-template-columns: repeat(3,1fr);
+                gap: 8px;
+                margin-bottom: 12px;
+            }
+
+            .metric {
+                background: #eef3f5;
+                border-radius: 9px;
+                padding: 11px;
+                min-width: 0;
+            }
+
+            .metric small {
+                display: block;
+                color: #546d7c;
+                font-size: 12px;
+            }
+
+            .metric strong {
+                display: block;
+                font-size: 23px;
+                font-variant-numeric: tabular-nums;
+            }
+
+            .controls {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px;
+                margin: 12px 0;
+            }
+
+            button,select {
+                font: inherit;
+                font-weight: 650;
+                padding: 10px 12px;
+                border: 1px solid #afc3ce;
+                border-radius: 8px;
+                background: #fff;
+                color: #15334b;
+                cursor: pointer;
+            }
+
+            button.primary {
+                background: #14676c;
+                color: white;
+                border-color: #14676c;
+            }
+
+            button:disabled,select:disabled {
+                opacity: .45;
+                cursor: default;
+            }
+
+            button:focus-visible,select:focus-visible {
+                outline: 3px solid #bf8a33;
+                outline-offset: 2px;
+            }
+
+            canvas {
+                display: block;
+                width: 100%;
+                height: auto;
+                border-radius: 8px;
+                background: #f9fafb;
+                border: 1px solid #d6e1e6;
+            }
+
+            .label {
+                color: #546d7c;
+                font-size: 13px;
+            }
+
+            .status {
+                font-size: 14px;
+                line-height: 1.45;
+                color: #24566a;
+                min-height: 42px;
+            }
+
+            .track {
+                height: 8px;
+                border-radius: 4px;
+                background: #dfebec;
+                overflow: hidden;
+                margin: 5px 0 10px;
+            }
+
+            .fill {
+                height: 100%;
+                width: 0;
+                background: #23847c;
+                transition: width .1s;
+            }
+
+            .pbar {
+                display: flex;
+                height: 12px;
+                border-radius: 6px;
+                overflow: hidden;
+                background: #d18b46;
+                margin: 7px 0;
+            }
+
+            .pbar span {
+                background: #287ca1;
+                width: 50%;
+            }
+
+            .legend {
+                display: flex;
+                justify-content: space-between;
+                font-size: 13px;
+            }
+
+            .note {
+                font-size: 14px;
+                color: #506775;
+            }
+
+            .foot {
+                margin-top: 14px;
+            }
+
+            .pill {
+                font-size: 12px;
+                background: #e0f0eb;
+                border-radius: 12px;
+                padding: 4px 9px;
+                color: #14676c;
+                font-weight: 700;
+                display: inline-block;
+                margin-bottom: 8px;
+            }
+
+            @media(max-width:750px) {
+                body {
+                    padding: 12px;
+                }
+                .grid {
+                    grid-template-columns: 1fr;
+                }
+                .metric strong {
+                    font-size: 20px;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <main class="wrap">
+            <span class="pill">ISE 521 · CANLI ÖĞRENME DEMOSU</span>
+            <h1>CartPole: Ajan kendi kendine öğreniyor</h1>
+            <p>Ajan başlangıçta rastgele hareket eder. Eğitimde ödül alan deneyimlerinden politika ağırlıklarını günceller; öğrendiği politikayı daha sonra canlı izle.</p>
+            <div class="panel" style="margin-bottom:14px">
+                <label for="method">
+                    <b>Algoritma:</b>
+                </label>
+                <select id="method">
+                    <option value="baseline">REINFORCE + Baseline</option>
+                    <option value="standard">Standart REINFORCE</option>
+                </select>
+                <div class="controls">
+                    <button class="primary" id="train">Eğitimi başlat</button>
+                    <button id="stop" disabled>Duraklat</button>
+                    <button id="reset">Sıfırla</button>
+                    <button id="watch0">Eğitimsiz ajanı izle</button>
+                    <button id="watch1">Öğrenen ajanı izle</button>
+                </div>
+                <div class="metrics">
+                    <div class="metric">
+                        <small>Tamamlanan eğitim bölümü</small>
+                        <strong id="episodes">0 / 640</strong>
+                    </div>
+                    <div class="metric">
+                        <small>Son 8 bölümün ortalaması</small>
+                        <strong id="average">—</strong>
+                    </div>
+                    <div class="metric">
+                        <small>En iyi eğitim ödülü</small>
+                        <strong id="max">—</strong>
+                    </div>
+                </div>
+                <div class="track">
+                    <div class="fill" id="progress">
+                    </div>
+                </div>
+                <div id="trainingStatus" class="status" aria-live="polite">Hazır. Ağırlıklar sıfır; her eylemin başlangıç olasılığı %50.</div>
+            </div>
+            <div class="grid">
+                <section class="panel">
+                    <h2 id="viewTitle">Canlı CartPole</h2>
+                    <canvas id="scene" width="720" height="330" aria-label="CartPole araba ve çubuk hareketi">
+                    </canvas>
+                    <div class="metrics" style="margin:12px 0">
+                        <div class="metric">
+                            <small>Canlı ödül</small>
+                            <strong id="score">0</strong>
+                        </div>
+                        <div class="metric">
+                            <small>Çubuk açısı</small>
+                            <strong id="angle">0°</strong>
+                        </div>
+                        <div class="metric">
+                            <small>Seçilen eylem</small>
+                            <strong id="action">—</strong>
+                        </div>
+                    </div>
+                    <div class="legend">
+                        <span id="pl">Sol %50,0</span>
+                        <span id="pr">Sağ %50,0</span>
+                    </div>
+                    <div class="pbar">
+                        <span id="pb">
+                        </span>
+                    </div>
+                    <div class="status" id="viewStatus" aria-live="polite">İzlemek istediğin ajanı seç.</div>
+                </section>
+                <section class="panel">
+                    <h2>Öğrenme grafiği</h2>
+                    <canvas id="chart" width="530" height="330" aria-label="Sekiz bölümlük ortalama eğitim ödülünün grafiği">
+                    </canvas>
+                    <p class="note">X: eğitim bölümü · Y: son 8 bölümün ortalama ödülü. Her adım +1, üst sınır 500.</p>
+                    <h2>Arka planda ne oluyor?</h2>
+                    <p class="note">Durum → Softmax olasılıkları → eylem → ödüller → Monte Carlo getirisi → politika güncellemesi. Baseline seçilirse getiri, tahmin edilen beklenen değerle karşılaştırılır.</p>
+                    <p class="note">Seed 42 · 640 bölüm · 8 bölüm/batch · γ=0,99 · α=0,03 · Adam.</p>
+                </section>
+            </div>
+            <p class="note foot">
+                <b>Önemli:</b> Bu demo tarayıcıda gerçek REINFORCE eğitimini çalıştırır; hazır animasyon veya sabit karar kuralı kullanmaz. Python/Gymnasium deneyinden bağımsızdır. Rastgele sayı üreticisi ve sayısal uygulama farklı olduğundan sunumdaki sayısal sonuçların birebir aynı çıkması beklenmez.</p>
+        </main>
+        <script>
+            // Eğitim ayarları (80 güncelleme x 8 bölüm = 640 eğitim bölümü).
+            const GAMMA = 0.99;
+            const ALPHA = 0.03;
+            const BATCH = 8;
+            const STEPS = 80;
+            const LIMIT = 12 * Math.PI / 180;
+
+            // Sabit tohumla aynı rastgele sayı dizisini üretir (Mulberry32).
+            function rng(seed) {
+                let a = seed >>> 0;
+
+                return () => {
+                    a = (a + 0x6D2B79F5) | 0;
+                    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+                    t = t + Math.imul(t ^ (t >>> 7), 61 | t) ^ t;
+
+                    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+                };
+            }
+
+            // Başlangıç durumunun dört özelliğini [-0.05, 0.05] aralığından seçer.
+            function initial(random) {
+                return Array.from({ length: 4 }, () => random() * 0.1 - 0.05);
+            }
+
+            // CartPole fiziği: konum, hız, çubuk açısı ve açısal hız.
+            function physics(state, action) {
+                const [x, v, theta, w] = state;
+                const sin = Math.sin(theta);
+                const cos = Math.cos(theta);
+                const force = action === 1 ? 10 : -10;
+
+                // Araba ve çubuğun ivmeleri.
+                const temp = (force + 0.05 * w * w * sin) / 1.1;
+                const thetaAcceleration =
+                    (9.8 * sin - cos * temp) / (0.5 * (4 / 3 - 0.1 * cos * cos / 1.1));
+                const xAcceleration = temp - 0.05 * thetaAcceleration * cos / 1.1;
+
+                // Euler yöntemi ile 0.02 saniyelik bir adım ilerle.
+                return [
+                    x + 0.02 * v,
+                    v + 0.02 * xAcceleration,
+                    theta + 0.02 * w,
+                    w + 0.02 * thetaAcceleration
+                ];
+            }
+
+            // Konum veya açı sınırı aşılınca bölüm sona erer.
+            function terminal(state) {
+                return Math.abs(state[0]) > 2.4 || Math.abs(state[2]) > LIMIT;
+            }
+
+            // Dört gözlem ve bir sabit bias: toplam beş özellik.
+            function features(state) {
+                return [state[0], state[1], 10 * state[2], state[3], 1];
+            }
+
+            // Taban çizgisi için 5 özellik ve ilk 4 özelliğin kareleri.
+            function phi(x) {
+                return x.concat(x.slice(0, 4).map(value => value * value));
+            }
+
+            function dot(a, b) {
+                let result = 0;
+
+                for (let i = 0; i < a.length; i++) {
+                    result += a[i] * b[i];
+                }
+
+                return result;
+            }
+
+            // İki eylemli Softmax: sağa gitme olasılığı P(a=1|s).
+            function prob(x, weights) {
+                let scoreDifference = 0;
+
+                for (let i = 0; i < 5; i++) {
+                    scoreDifference += x[i] * (weights[i * 2 + 1] - weights[i * 2]);
+                }
+
+                // Çok büyük üstel değerleri önlemek için skor farkını sınırla.
+                const safeScore = Math.max(-60, Math.min(60, scoreDifference));
+                return 1 / (1 + Math.exp(-safeScore));
+            }
+
+            // Bir tam eğitim bölümü: politika ile eylem seç ve deneyimleri sakla.
+            function episode(weights, random, startSeed) {
+                let state = initial(rng(startSeed));
+                const xs = [];
+                const actions = [];
+
+                for (let t = 0; t < 500; t++) {
+                    const x = features(state);
+                    const action = Number(random() < prob(x, weights));
+
+                    xs.push(x);
+                    actions.push(action);
+                    state = physics(state, action);
+
+                    if (terminal(state)) {
+                        break;
+                    }
+                }
+
+                return { xs, actions, n: xs.length };
+            }
+
+            // Ridge regresyon sistemini Gauss-Jordan yöntemi ile çöz (A * x = b).
+            function solve(A, b) {
+                const n = b.length;
+                const M = A.map((row, i) => row.concat(b[i]));
+
+                for (let j = 0; j < n; j++) {
+                    let pivot = j;
+
+                    for (let i = j + 1; i < n; i++) {
+                        if (Math.abs(M[i][j]) > Math.abs(M[pivot][j])) {
+                            pivot = i;
+                        }
+                    }
+
+                    [M[pivot], M[j]] = [M[j], M[pivot]];
+                    const divisor = M[j][j];
+
+                    if (Math.abs(divisor) < 1e-12) {
+                        throw Error("Singular matrix");
+                    }
+
+                    for (let k = j; k <= n; k++) {
+                        M[j][k] /= divisor;
+                    }
+
+                    for (let i = 0; i < n; i++) {
+                        if (i !== j) {
+                            const factor = M[i][j];
+
+                            for (let k = j; k <= n; k++) {
+                                M[i][k] -= factor * M[j][k];
+                            }
+                        }
+                    }
+                }
+
+                return M.map(row => row[n]);
+            }
+
+            // Başlangıçta bütün politika ağırlıkları sıfır: P(sol) = P(sağ) = 0.5.
+            function createAgent(baseline) {
+                return {
+                    baseline,
+                    w: Array(10).fill(0),      // 5 özellik x 2 eylem
+                    m: Array(10).fill(0),      // Adam birinci momenti
+                    v: Array(10).fill(0),      // Adam ikinci momenti
+                    critic: Array(9).fill(0),  // Baseline katsayıları
+                    random: rng(42),
+                    step: 0,
+                    history: [],
+                    best: 0
+                };
+            }
+
+            // Sekiz yörünge toplayıp tek politika güncellemesi gerçekleştirir.
+            function learn(agent) {
+                if (agent.step >= STEPS) {
+                    return;
+                }
+
+                const step = ++agent.step;
+                const grad = Array(10).fill(0);
+
+                // Ridge regresyon: başlangıçta A = 5I, b = 0.
+                const A = Array.from({ length: 9 }, (_, i) =>
+                    Array.from({ length: 9 }, (_, j) => i === j ? 5 : 0)
+                );
+                const b = Array(9).fill(0);
+                let total = 0;
+
+                for (let k = 0; k < BATCH; k++) {
+                    const startSeed = 420000 +(step - 1) * BATCH + k;
+                    const ep = episode(agent.w, agent.random, startSeed);
+                    total += ep.n;
+                    agent.best = Math.max(agent.best, ep.n);
+
+                    // Denklem (1): Monte Carlo getirisi sondan başa hesaplanır.
+                    const G = Array(ep.n);
+                    let g = 0;
+
+                    for (let t = ep.n - 1; t >= 0; t--) {
+                        g = 1 + GAMMA * g;
+                        G[t] = g;
+                    }
+
+                    let discount = 1;
+
+                    for (let t = 0; t < ep.n; t++) {
+                        const x = ep.xs[t];
+                        const p = prob(x, agent.w);
+                        const f = agent.baseline ? phi(x) : null;
+
+                        // Standart REINFORCE için b=0; diğerinde önceki baseline.
+                        const advantage = G[t] - (f ? dot(f, agent.critic) : 0);
+                        const weight = discount * advantage / BATCH;
+                        const delta = ep.actions[t] - p;
+
+                        // Denklem (14): seçilen eylemin skor gradyanı.
+                        for (let i = 0; i < 5; i++) {
+                            grad[i * 2] -= x[i] * delta * weight;
+                            grad[i * 2 + 1] += x[i] * delta * weight;
+                        }
+
+                        // Baseline regresyonu için normal denklem toplamları.
+                        if (f) {
+                            for (let i = 0; i < 9; i++) {
+                                b[i] += f[i] * G[t];
+
+                                for (let j = 0; j < 9; j++) {
+                                    A[i][j] += f[i] * f[j];
+                                }
+                            }
+                        }
+
+                        discount *= GAMMA;
+                    }
+                }
+
+                // Denklem (16): Adam ile gradyan çıkışı, iki yöntemde de aynıdır.
+                for (let i = 0; i < 10; i++) {
+                    agent.m[i] = 0.9 * agent.m[i] + 0.1 * grad[i];
+                    agent.v[i] = 0.999 * agent.v[i] + 0.001 * grad[i] * grad[i];
+
+                    const mHat = agent.m[i] / (1 - Math.pow(0.9, step));
+                    const vHat = agent.v[i] / (1 - Math.pow(0.999, step));
+
+                    agent.w[i] += ALPHA * mHat / (Math.sqrt(vHat) + 1e-8);
+                }
+
+                // Denklem (15): baseline'ı sadece batch tamamlandıktan sonra güncelle.
+                if (agent.baseline) {
+                    const fit = solve(A, b);
+
+                    for (let i = 0; i < 9; i++) {
+                        agent.critic[i] = 0.8 * agent.critic[i] + 0.2 * fit[i];
+                    }
+                }
+
+                agent.history.push(total / BATCH);
+            }
+
+            // Arayüz, grafik ve eğitilmiş politikayı izleme.
+            const $ = id => document.getElementById(id);
+            const scene = $("scene");
+            const ctx = scene.getContext("2d");
+            const chart = $("chart");
+            const c = chart.getContext("2d");
+            let agent = createAgent(true);
+            let training = false;
+            let timer = null;
+            let watch = null;
+            let last = 0;
+            let acc = 0;
+
+            // Batch ortalamalarını eğitim grafiğinde göster.
+            function chartDraw() {
+                const W = chart.width;
+                const H = chart.height;
+                const L = 50;
+                const R = 14;
+                const T = 19;
+                const B = 35;
+                const w = W - L - R;
+                const h = H - T - B;
+                c.clearRect(0, 0, W, H);
+                c.fillStyle = "#f9fafb";
+                c.fillRect(0, 0, W, H);
+                c.font = "12px system-ui";
+                c.fillStyle = "#536b7c";
+                c.textAlign = "right";
+                for (let y = 0; y <= 500; y += 100) {
+                    const Y = T + h - y / 500 * h;
+                    c.strokeStyle = "#d5e0e6";
+                    c.beginPath();
+                    c.moveTo(L, Y);
+                    c.lineTo(W - R, Y);
+                    c.stroke();
+                    c.fillText(String(y), L - 5, Y + 4);
+                }
+                c.textAlign = "center";
+                for (let x = 0; x <= 640; x += 160) c.fillText(String(x), L + x / 640 * w, H - 14);
+                c.strokeStyle = "#1d877d";
+                c.lineWidth = 3;
+                c.beginPath();
+                agent.history.forEach((v, i) => {
+                    const X = L +(i + 1) * 8 / 640 * w;
+                    const Y = T + h - v / 500 * h;
+                    i ? c.lineTo(X, Y) : c.moveTo(X, Y);
+                });
+                c.stroke();
+                if (agent.history.length === 1) {
+                    c.fillStyle = "#1d877d";
+                    c.beginPath();
+                    c.arc(L + 8 / 640 * w, T + h - agent.history[0] / 500 * h, 3, 0, 2 * Math.PI);
+                    c.fill();
+                }
+            }
+
+            // Arayüzde bölüm, ödül ve ilerleme değerlerini güncelle.
+            function metrics() {
+                $("episodes").textContent = agent.step * 8 + " / 640";
+                $("average").textContent = agent.history.length
+                    ? agent.history.at(-1).toFixed(1).replace(".", ",")
+                    : "—";
+                $("max").textContent = agent.step ? agent.best : "—";
+                $("progress").style.width = agent.step / 80 * 100 + "%";
+                chartDraw();
+                $("train").disabled = training || agent.step >= 80;
+                $("stop").disabled = !training;
+                $("method").disabled = agent.step > 0 || training;
+            }
+
+            function pauseTraining() {
+                training = false;
+                clearTimeout(timer);
+                metrics();
+            }
+
+            // Eğitimi arayüzü bloklamadan bir batch ilerlet.
+            function tick() {
+                if (!training) {
+                    return;
+                }
+                learn(agent);
+                metrics();
+                if (!watch || watch.done) {
+                    watchAgent(true);
+                }
+                $("trainingStatus").textContent =
+                    "Ağırlıklar güncelleniyor: " + agent.step +
+                    " / 80. Ajan her batch'te yeniden deneyim topluyor.";
+                if (agent.step >= 80) {
+                    pauseTraining();
+                    $("trainingStatus").textContent =
+                        "Eğitim tamamlandı! Öğrenen ajanı izle ve eğitimsiz ajanla karşılaştır.";
+                    watchAgent(true);
+                    return;
+                }
+                timer = setTimeout(tick, 65);
+            }
+
+            // Eğitimsiz veya öğrenmiş politikanın kopyası ile test başlat.
+            function watchAgent(learned) {
+                watch = {
+                    s: initial(rng(2026)),
+                    random: rng(2027),
+                    w: learned ? agent.w.slice() : Array(10).fill(0),
+                    score: 0,
+                    p: 0.5,
+                    a: null,
+                    done: false
+                };
+                last = 0;
+                acc = 0;
+                $("viewTitle").textContent = learned
+                    ? "Öğrenen ajan · " + agent.step * 8 + " eğitim bölümü"
+                    : "Eğitimsiz ajan · sıfır ağırlık";
+                $("viewStatus").textContent =
+                    "İzlenen politika bu bölüm boyunca sabit; eğitim arka planda ayrı ilerler.";
+                draw();
+            }
+
+            // Fiziksel durumu Canvas üzerinde çiz.
+            function draw() {
+                const s = watch ? watch.s : [0, 0, 0, 0];
+                const W = scene.width;
+                const H = scene.height;
+                const base = 252;
+                const k = 122;
+                const car = W / 2 + s[0] * k;
+                const pivot = base - 29;
+                ctx.clearRect(0, 0, W, H);
+                ctx.fillStyle = "#f9fafb";
+                ctx.fillRect(0, 0, W, H);
+                ctx.fillStyle = "#f5e5e3";
+                ctx.fillRect(0, 0, W / 2 - 2.4 * k, H);
+                ctx.fillRect(W / 2 + 2.4 * k, 0, W / 2 - 2.4 * k, H);
+                ctx.strokeStyle = "#91a5b0";
+                ctx.setLineDash([6, 6]);
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(W / 2, 40);
+                ctx.lineTo(W / 2, base);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.strokeStyle = "#536b7c";
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(15, base + 18);
+                ctx.lineTo(W - 15, base + 18);
+                ctx.stroke();
+                ctx.fillStyle = "#287ca1";
+                ctx.fillRect(car - 38, base - 28, 76, 37);
+                ctx.fillStyle = "#17334b";
+                for (const dx of [-25, 25]) {
+                    ctx.beginPath();
+                    ctx.arc(car + dx, base + 8, 10, 0, 2 * Math.PI);
+                    ctx.fill();
+                }
+                ctx.lineWidth = 12;
+                ctx.lineCap = "round";
+                ctx.strokeStyle = Math.abs(s[2]) > LIMIT * 0.8 ? "#b94e42" : "#b47a40";
+                ctx.beginPath();
+                ctx.moveTo(car, pivot);
+                ctx.lineTo(car + Math.sin(s[2]) * 135, pivot - Math.cos(s[2]) * 135);
+                ctx.stroke();
+                ctx.lineCap = "butt";
+                ctx.fillStyle = "#17334b";
+                ctx.beginPath();
+                ctx.arc(car, pivot, 7, 0, 2 * Math.PI);
+                ctx.fill();
+                ctx.font = "15px system-ui";
+                ctx.fillStyle = "#536b7c";
+                ctx.textAlign = "center";
+                ctx.fillText("−2,4 m", W / 2 - 2.4 * k, H - 17);
+                ctx.fillText("0", W / 2, H - 17);
+                ctx.fillText("+2,4 m", W / 2 + 2.4 * k, H - 17);
+                const p = watch ? watch.p : 0.5;
+                $("score").textContent = watch ? watch.score : 0;
+                $("angle").textContent = (s[2] * 180 / Math.PI).toFixed(1).replace(".", ",") + "°";
+                $("action").textContent = watch && watch.a !== null ? (watch.a ? "Sağ →" : "← Sol") : "—";
+                $("pl").textContent = "Sol %" +((1 - p) * 100).toFixed(1).replace(".", ",");
+                $("pr").textContent = "Sağ %" +(p * 100).toFixed(1).replace(".", ",");
+                $("pb").style.width = (1 - p) * 100 + "%";
+            }
+
+            // Testte politika ağırlıklarını değiştirmeden fizik adımı uygula.
+            function loop(t) {
+                if (watch && !watch.done) {
+                    if (last) {
+                        acc += Math.min(t - last, 100);
+                    }
+                    last = t;
+                    let k = 0;
+                    while (acc >= 20 && !watch.done && k++ < 5) {
+                        watch.p = prob(features(watch.s), watch.w);
+                        watch.a = +(watch.random() < watch.p);
+                        watch.s = physics(watch.s, watch.a);
+                        watch.score++;
+                        acc -= 20;
+                        if (terminal(watch.s) || watch.score >= 500) {
+                            watch.done = true;
+                            $("viewStatus").textContent = watch.score >= 500
+                                ? "500 adım tamamlandı!"
+                                : "Bölüm bitti · ödül " + watch.score;
+                        }
+                    }
+                    draw();
+                } else {
+                    last = 0;
+                    acc = 0;
+                }
+                requestAnimationFrame(loop);
+            }
+
+            $("train").addEventListener("click", () => {
+                if (training || agent.step >= 80) {
+                    return;
+                }
+                training = true;
+                watchAgent(true);
+                metrics();
+                tick();
+            });
+            $("stop").addEventListener("click", () => {
+                pauseTraining();
+                $("trainingStatus").textContent = "Eğitim duraklatıldı. Aynı ağırlıklardan devam edebilirsin.";
+            });
+
+            function reset() {
+                pauseTraining();
+                agent = createAgent($("method").value === "baseline");
+                watch = null;
+                metrics();
+                draw();
+                $("trainingStatus").textContent = "Ağırlıklar sıfırlandı: iki eylemin başlangıç olasılığı %50.";
+                $("viewTitle").textContent = "Canlı CartPole";
+                $("viewStatus").textContent = "İzlemek istediğin ajanı seç.";
+            }
+
+            $("reset").addEventListener("click", reset);
+            $("method").addEventListener("change", reset);
+            $("watch0").addEventListener("click", () => watchAgent(false));
+            $("watch1").addEventListener("click", () => watchAgent(true));
+            reset();
+            requestAnimationFrame(loop);
+        </script>
+    </body>
+</html>
