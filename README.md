@@ -55,9 +55,9 @@ Tohum 42, 43, 44; gamma 0,99; Adam öğrenme oranı 0,03; sekiz tamamlanmış b�
 
 ## IEEE raporunu güncelleme
 
-rapor/ISE521_Final.tex dosyası IEEEtran konferans sınıfıyla hazırlanmıştır. rapor/depo_baglantisi.tex dosyasında yayımlanan gerçek açık depo URL'si eklenmelidir. Overleaf'te rapor/ klasörü içeriğini yükle, ana dosyayı ISE521_Final.tex ve derleyiciyi XeLaTeX seç. Liberation Serif ve Latin Modern Math fontları gerekir. İki kez derle (atıflar ve şekil numaraları için).
+rapor/ISE521_Final.tex dosyası IEEEtran konferans sınıfıyla hazırlanmıştır. Açık depo: https://github.com/FaruKndll/ISE521-REINFORCE. Bağlantı rapor/depo_baglantisi.tex dosyasına eklenmiştir. Overleaf'te rapor/ klasörü içeriğini yükle, ana dosyayı ISE521_Final.tex ve derleyiciyi XeLaTeX seç. Liberation Serif ve Latin Modern Math fontları gerekir. İki kez derle (atıflar ve şekil numaraları için).
 
-GitHub'da yeni Public depo aç; ZIP'i ayıkla ve içeriğini yükle. Depo adresini depo_baglantisi.tex dosyasına \url{...} biçiminde yaz. Raporu yeniden derle, PDF'yi yenile ve gönder. Depo bağlantısı oluşmadan raporun teslim standardı tam karşılanmış değildir.
+Depo dosyaları ana klasörde yer alır. Raporun PDF ve LaTeX kaynakları rapor/ klasöründedir.
 
 ## Akademik sorumluluk
 
