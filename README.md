@@ -1,64 +1,100 @@
-# ISE 521 — Politika Gradyanları ve REINFORCE
+# ISE 521 - Politika Gradyanları ve REINFORCE
 
-Sakarya Üniversitesi, Bilişim Sistemleri Mühendisliği, lisansüstü programı. Kontrollü iki eylemli/iki boyutlu örnekler ve CartPole-v1 üzerinde standart REINFORCE ile eylemden bağımsız baseline kullanan REINFORCE karşılaştırması.
+Sakarya Üniversitesi Bilişim Sistemleri Mühendisliği lisansüstü programı, Yapay Zekâda Öğrenme Yöntemleri dersi final çalışması.
 
-## Kurulum ve tek komutla deney
+Bu çalışmada standart REINFORCE algoritması ile baseline (taban çizgisi) eklenmiş REINFORCE algoritmasını karşılaştırdım. İlk olarak sentetik örneklerle algoritmanın eylem olasılıklarını nasıl değiştirdiğini ve baseline'ın gradyan varyansına etkisini inceledim. Daha sonra CartPole-v1 ortamındaki eğitim ve test sonuçlarını karşılaştırdım.
 
-Öğrencinin doğrulanmış ortamı Windows 11 ve Python 3.14.11'dir (paket sürümleri sabittir). Windows PowerShell:
+## Kurulum ve çalıştırma
 
-    python -m venv .venv
-    .venv\Scripts\python.exe -m pip install -r requirements.txt
-    .venv\Scripts\python.exe deney.py
+Deneyleri Windows 11 üzerinde Python 3.14.11 ile çalıştırdım. Gerekli kütüphanelerin sürümleri `requirements.txt` dosyasında bulunuyor.
+
+Windows PowerShell:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe deney.py
+```
 
 Linux/macOS:
 
-    python3 -m venv .venv
-    .venv/bin/python -m pip install -r requirements.txt
-    .venv/bin/python deney.py
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python deney.py
+```
 
-Sanal ortam zaten etkinse: python deney.py
+Sanal ortam zaten etkinse tüm deneyleri `python deney.py` komutuyla çalıştırabilirsiniz.
 
-Yalnız sentetik deney: python deney.py --sentetik
-Arşiv verilerinin sayısal kontrolü: python dogrula.py
+Sadece sentetik deneyleri çalıştırmak için:
 
-Yeni sonuçlar sonuclar/ klasörüne yazılır: dört PDF/PNG grafik, CSV verileri, ozet.json ve ortam.json (Python, platform, bağımlılık ve NumPy yapılandırması). Alternatif klasör için --output KLASOR kullan. Arşiv sonuçları değiştirilmez.
+```bash
+python deney.py --sentetik
+```
 
-## Yapı
+Arşivdeki deney verilerini kontrol etmek için:
 
-- deney.py — NumPy ile açık Softmax, Monte Carlo, politika gradyanı, ridge baseline ve Adam.
-- requirements.txt — doğrudan bağımlılıkların sabit sürümleri.
-- dogrula.py — iki koşunun ham CSV/JSON tutarlılık denetimi.
-- referans_sonuclar/ilk_calistirma/ — vize paketindeki orijinal CSV, JSON, PNG ve PDF.
-- referans_sonuclar/ogrenci_tekrar/ — öğrenci bilgisayarındaki güncel koşunun CSV, JSON, PDF/PNG grafikleri ve ortam kaydı; önceki öğrenci grafiği WEBP olarak da saklanır.
-- rapor/ — IEEEtran LaTeX kaynakları, şekiller, derlenmiş rapor.
-- ek_demos/ — bağımsız HTML oyun ve ajan eğitimi; bilimsel deney sonuçlarının kaynağı değildir.
+```bash
+python dogrula.py
+```
 
-## Rapor-denklem-kod eşlemesi
+Yeni grafikler, CSV dosyaları, sonuç özeti (`ozet.json`) ve ortam bilgileri (`ortam.json`) `sonuclar/` klasörüne kaydedilir. Farklı bir çıktı klasörü belirtmek için `--output KLASOR` kullanılabilir. Arşivdeki sonuçlar değişmez.
 
-| Kod | Rapordaki karşılığı |
+## Proje dosyaları
+
+- `deney.py`: Sentetik deneyler ve CartPole eğitimi.
+- `dogrula.py`: CSV dosyalarının sonuç özetleriyle uyumunu kontrol eder.
+- `requirements.txt`: Gerekli Python kütüphaneleri.
+- `referans_sonuclar/ilk_calistirma/`: Vize aşamasındaki ilk deneyin verileri ve grafikleri.
+- `referans_sonuclar/ogrenci_tekrar/`: Kendi bilgisayarımda yaptığım tekrar deneyinin verileri, grafikleri ve ortam bilgileri.
+- `rapor/`: Akademik raporun PDF dosyası ve LaTeX kaynakları.
+- `ek_demos/`: CartPole oyunu ve ajan eğitiminin tarayıcı üzerinden izlenebildiği ek uygulamalar. Bunlar Python deneylerinden ayrı görsel demolardır.
+
+## Rapor ve kod ilişkisi
+
+| Fonksiyon | Rapordaki karşılığı |
 |---|---|
-| softmax | (8), sayısal kararlı olasılık hesabı |
-| returns | (1), sondan başa Monte Carlo getirisi |
-| synthetic | (10)–(13), tek adım gradyanı ve baseline |
-| features, critic_features | 5 ve 9 özellikli temsil |
-| rollout | (5), (8), stokastik politika ile yörünge örnekleme |
-| train | (14), batch gradyanı; (15), ridge baseline; (16), Adam |
-| cartpole | Tablo II–III, Şekil 4, tohumlar arası ortalama ve standart sapma |
+| `softmax` | Denklem 8: Eylem olasılıkları |
+| `returns` | Denklem 1: Monte Carlo getirisi |
+| `synthetic` | Denklem 10–13: Gradyan ve baseline deneyleri |
+| `features`, `critic_features` | Politika ve baseline özellikleri |
+| `rollout` | Denklem 5 ve 8: Yörünge örnekleme |
+| `train` | Denklem 14–16: Gradyan, baseline ve Adam |
+| `cartpole` | Tablo II–III ve Şekil 4–5: Eğitim ve test sonuçları |
 
-## Deney koşulları
+## Deney ayarları
 
-Tohum 42, 43, 44; gamma 0,99; Adam öğrenme oranı 0,03; sekiz tamamlanmış bölüm/batch; 80 güncelleme, toplam 640 bölüm/tohum. Her eğitimden sonra 20 yeni stokastik test bölümü/tohum. Politika ağırlıkları sıfır başlar. Baseline yalnızca önceki batch'ler üzerinden güncellenir. Kontrol grubunda baseline sıfırdır. Rastgelelik açık NumPy Generator ve Gymnasium reset(seed=...) üzerinden yönetilir; PyTorch kullanılmaz.
+Her iki yöntemin karşılaştırılmasında aynı politika yapısı ve eğitim bütçesi kullanıldı.
 
-İlk test ortalamaları: standart 462,05; baseline 491,87.
-Öğrencinin tekrar koşusu: standart 462,05; baseline 495,97.
-Öğrencinin güncel koşusunun JSON özeti önceki öğrenci koşusuyla sayısal olarak tamamen eşleşmiştir. İki arşivin CSV kayıtları özetlerle doğrulanmıştır. Güncel ortam: Windows 11, Python 3.14.11, OpenBLAS 0.3.30; ayrıntılar ortam.json dosyasındadır. İlk koşuya göre baseline farkının kesin nedeni bilinmemektedir; platform/BLAS farkları olasıdır. Farklı makinelerde bit düzeyinde eşitlik garanti edilmez. Varyansın sıfıra düşmesi yalnızca özel sentetik örneğe aittir.
+| Parametre | Değer |
+|---|---|
+| Rastgelelik tohumu (seed) | 42, 43, 44 |
+| İndirgeme katsayısı (gamma) | 0,99 |
+| Öğrenme oranı | 0,03 |
+| Batch büyüklüğü | 8 bölüm |
+| Güncelleme sayısı | 80 |
+| Eğitim bölümü | Her tohum için 640 |
+| Test bölümü | Her tohum için 20 |
 
-## IEEE raporunu güncelleme
+Standart yöntemde baseline sıfırdır. Baseline kullanılan yöntemde ise referans değer önceki batch'ler üzerinden güncellenir. Politika gradyanları NumPy ile hesaplanır; PyTorch kullanılmamıştır.
 
-rapor/ISE521_Final.tex dosyası IEEEtran konferans sınıfıyla hazırlanmıştır. Açık depo: https://github.com/FaruKndll/ISE521-REINFORCE. Bağlantı rapor/depo_baglantisi.tex dosyasına eklenmiştir. Overleaf'te rapor/ klasörü içeriğini yükle, ana dosyayı ISE521_Final.tex ve derleyiciyi XeLaTeX seç. Liberation Serif ve Latin Modern Math fontları gerekir. İki kez derle (atıflar ve şekil numaraları için).
+## Deney sonuçları
 
-Depo dosyaları ana klasörde yer alır. Raporun PDF ve LaTeX kaynakları rapor/ klasöründedir.
+| Test ödülü ortalaması | İlk çalışma | Kendi bilgisayarımda tekrar |
+|---|---:|---:|
+| Standart REINFORCE | 462,05 | 462,05 |
+| Baseline REINFORCE | 491,87 | 495,97 |
+
+Final için tekrar çalıştırdığım deneyde bilgisayarımda daha önce elde ettiğim özet değerler aynen elde edildi. İki arşivdeki CSV verileri sonuç özetleriyle karşılaştırıldı. İlk deney ile tekrar deneyindeki baseline farkının kesin nedeni belirlenemedi. Farklı bilgisayarlarda sonuçlar değişebilir.
+
+Sentetik deneyde baseline ile gradyan varyansı yaklaşık 2'den sıfıra düştü. Bu sonuç kullanılan özel örnek için geçerlidir; tüm problemlerde varyansın sıfır olacağı anlamına gelmez.
+
+## Akademik rapor
+
+Rapor IEEE konferans formatında hazırlanmıştır. PDF ve LaTeX dosyaları `rapor/` klasöründedir. LaTeX kaynağı XeLaTeX ile derlenebilir; Liberation Serif ve Latin Modern Math yazı tipleri kullanılmıştır. Atıflar ve şekil numaraları için iki kez derleme yapılmalıdır.
+
+GitHub: https://github.com/FaruKndll/ISE521-REINFORCE
 
 ## Akademik sorumluluk
 
-Çalışma yapay zekâ destekli hazırlanmıştır; teslimden önce öğrenci her denklemi ve kod bloğunu incelemeli, sonuçları kendi ortamında doğrulamalı ve raporu kendi anlatımıyla savunabilmelidir. Kaynaklar raporun kaynakçasındadır.
+Yapay zeka destekli hazırlanmıştır.
